@@ -1,6 +1,6 @@
 # Sources
 
-Baseline: **29 December 2026**. The incident is still moving, and Halo announced a root cause analysis. Check every source again
+Baseline: **29 December 2026**, compared with the live pages again on 30 December before the first release: no change. The incident is still moving, and Halo announced a root cause analysis. Check every source again
 right before a release (`tools/Test-IocFreshness.ps1 -Strict` fails when that was too long ago).
 
 ## Read directly

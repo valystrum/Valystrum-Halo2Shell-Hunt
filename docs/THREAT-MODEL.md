@@ -31,7 +31,7 @@ Last local run: 30 December 2026, version 1.0.0-rc.1.
 | Host mode on a clean Windows Server 2025 with IIS, elevated | No High or Medium finding |
 | The same server with a stand-in for Halo, elevated, as SYSTEM, and started from 32-bit PowerShell | Everything that was placed was found |
 | Server state before and after a run: services, audit policy, firewall rules, users, tasks, IIS configuration, Halo files | No change in five of six runs. In the other one the services and firewall rules differed: Microsoft Edge updated itself at that moment, and the log shows its installer replacing the firewall rule. The difference in services was not traced, and did not come back in two repeats |
-| Windows Server 2022 and 2025 in the CI workflow | Not run yet |
+| Pester on Windows Server 2022 and 2025 in the CI workflow, Windows PowerShell 5.1 and PowerShell 7 | 159 passed on each, 0 failed, 0 skipped |
 | The export queries on the empty HaloPSA starter database that Halo publishes (backup of July 2025), SQL Server 2025 Express | Three of five run: `marker_records`, `sql_custom_fields` and `control_changes`. No false alarm on the untouched database; with markers placed in every table of the query, all were found |
 | The queries for `api_applications` and `agent_password_resets` | **Not tested**: that older database does not have the columns yet |
 | Live SQL Server events: `xp_cmdshell` switched on, and `cmd.exe` started by SQL Server | Both found |

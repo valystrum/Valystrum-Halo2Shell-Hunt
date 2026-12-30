@@ -4,7 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org). A version with a suff
 
 ## [Unreleased]
 
-## [1.0.0-rc.1] - not released
+## [1.0.0-rc.1] - 2026-12-30
 
 First version. A pre-release, because it has not run on a real Halo server yet.
 
