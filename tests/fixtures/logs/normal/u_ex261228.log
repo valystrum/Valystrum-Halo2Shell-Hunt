@@ -1,0 +1,12 @@
+#Software: Microsoft Internet Information Services 10.0
+#Version: 1.0
+#Fields: date time s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Referer) sc-status sc-substatus sc-win32-status time-taken
+2026-11-01 08:00:00 10.0.0.5 GET / - 443 - 198.51.100.7 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)+AppleWebKit/537.36 - 200 0 0 12
+2026-12-28 09:00:01 10.0.0.5 GET /api/Tickets page=1&count=50 443 - 198.51.100.7 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)+AppleWebKit/537.36 - 200 0 0 12
+2026-12-28 09:00:05 10.0.0.5 POST /api/Tickets - 443 - 198.51.100.7 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)+AppleWebKit/537.36 - 201 0 0 12
+2026-12-28 09:01:00 10.0.0.5 POST /api/EmailStore - 443 - 198.51.100.7 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)+AppleWebKit/537.36 - 201 0 0 12
+2026-12-28 09:02:00 10.0.0.5 POST /api/EmailTemplate/preview - 443 - 198.51.100.8 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)+AppleWebKit/537.36 - 200 0 0 12
+2026-12-28 09:03:00 10.0.0.5 GET /api/InstanceInfo - 443 - 198.51.100.9 Monitor/1.0 - 200 0 0 12
+2026-12-28 09:04:00 10.0.0.5 POST /api/Tickets - 443 - 198.51.100.20 RMM-Connector/4.2 - 201 0 0 12
+2026-12-28 09:30:00 10.0.0.5 POST /api/Tickets - 443 - 198.51.100.20 RMM-Connector/4.2 - 201 0 0 12
+2026-12-28 09:40:00 10.0.0.5 GET /attachment/image id=5 443 - 198.51.100.7 Mozilla/5.0+(Windows+NT+10.0;+Win64;+x64)+AppleWebKit/537.36 - 200 0 0 12

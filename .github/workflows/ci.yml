@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install modules
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          Install-Module InjectionHunter -RequiredVersion 1.0.0 -Scope CurrentUser -Force
+
+      # Fails on errors, on Windows PowerShell 5.1 compatibility, on a short list of security rules, and on any
+      # InjectionHunter finding not in .github/injectionhunter-reviewed.txt. Other warnings (such as empty catch
+      # blocks around optional reads) are shown, not fatal.
+      - name: PSScriptAnalyzer and InjectionHunter
+        shell: pwsh
+        run: |
+          $ih = (Get-Module InjectionHunter -ListAvailable | Where-Object Version -eq '1.0.0' | Select-Object -First 1).Path
+          $r = './src', './tools' | ForEach-Object {
+              Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+              Invoke-ScriptAnalyzer -Path $_ -Recurse -CustomRulePath $ih
+          }
+          $r | Format-Table RuleName, Severity, ScriptName, Line, Message -AutoSize -Wrap
+          $failOn = 'PSUseCompatibleSyntax', 'PSUseCompatibleCommands', 'PSAvoidUsingInvokeExpression',
+              'PSAvoidUsingPlainTextForPassword', 'PSAvoidUsingConvertToSecureStringWithPlainText',
+              'PSAvoidUsingUsernameAndPasswordParams', 'PSUsePSCredentialType', 'PSAvoidUsingComputerNameHardcoded',
+              'PSAvoidUsingBrokenHashAlgorithms', 'PSAvoidUsingAllowUnencryptedAuthentication'
+          $reviewed = Get-Content ./.github/injectionhunter-reviewed.txt | Where-Object { $_ -and -not $_.StartsWith('#') }
+          $new = { '{0}|{1}|{2}' -f $_.RuleName, $_.ScriptName, ($_.Extent.Text -replace '\s+', ' ').Trim() -notin $reviewed }
+          $bad = @($r | Where-Object { $_.Severity -in 'Error', 'ParseError' -or $_.RuleName -in $failOn -or ($_.RuleName -like 'InjectionRisk.*' -and (& $new)) })
+          $bad | Format-Table RuleName, ScriptName, Line, Message -AutoSize -Wrap
+          if ($bad) { throw "$($bad.Count) finding(s) fail the build" }
+
+      - name: IOC catalogue in sync
+        shell: powershell
+        run: |
+          ./tools/Sync-Iocs.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # Shown here, enforced for a release: an old source is no reason to block a bug fix
+      - name: Indicator freshness
+        shell: powershell
+        run: ./tools/Test-IocFreshness.ps1
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pester (PowerShell 7)
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module Pester -MinimumVersion 5.5 -Scope CurrentUser -Force
+          Invoke-Pester ./tests -Output Detailed -CI
+
+      - name: Pester (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          Install-Module Pester -MinimumVersion 5.5 -Scope CurrentUser -Force -SkipPublisherCheck
+          Invoke-Pester ./tests -Output Detailed -CI

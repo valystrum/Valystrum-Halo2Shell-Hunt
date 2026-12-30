@@ -1,0 +1,13 @@
+# InjectionHunter findings reviewed as false positives (RuleName|ScriptName|code, whitespace collapsed).
+# CI fails on any InjectionHunter finding that is not listed here. Review a new one before adding it.
+# Reviewed 2026-12-30: Add-Type loads a framework assembly by name; the property names come from fixed lists in the code or
+# from a CSV header that was checked against the specification first, and are only read; the -replace patterns are constants
+# that remove text. None of them runs text from a log, a file or a parameter.
+InjectionRisk.AddType|Valystrum-Halo2Shell-Hunt.ps1|Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+InjectionRisk.StaticPropertyInjection|Merge-HuntReports.ps1|$Summary.$Name
+InjectionRisk.StaticPropertyInjection|Sync-Iocs.ps1|$r.$k
+InjectionRisk.StaticPropertyInjection|Valystrum-Halo2Shell-Hunt.ps1|$c.($r.Severity)
+InjectionRisk.StaticPropertyInjection|Valystrum-Halo2Shell-Hunt.ps1|$r.$c
+InjectionRisk.UnsafeEscaping|Sync-Iocs.ps1|$code -replace '(?s)<#.*?#>', ''
+InjectionRisk.UnsafeEscaping|Valystrum-Halo2Shell-Hunt.ps1|$_ -replace ': oldest record .*$', ''
+InjectionRisk.UnsafeEscaping|Valystrum-Halo2Shell-Hunt.ps1|(($Name -split '[\\/|]')[-1]) -replace '\.gz$', ''

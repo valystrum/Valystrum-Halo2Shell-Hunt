@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this tool in published work, please cite it."
+title: "Valystrum Halo2Shell Hunt"
+abstract: "Read-only compromise assessment for self-hosted Halo servers after Halo2Shell (CVE-2026-160777 and CVE-2026-160778)."
+type: software
+authors:
+  - name: "Valystrum and contributors"
+version: 1.0.0-rc.1
+license: MIT
+repository-code: "https://github.com/valystrum/Valystrum-Halo2Shell-Hunt"

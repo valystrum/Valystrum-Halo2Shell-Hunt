@@ -1,0 +1,2 @@
+timestamp_utc,parent_image,image,command_line,user
+2026-12-28 08:48:11,C:\Halo\WebApp\api\wkhtmltoimage.exe,C:\Windows\System32\cmd.exe,cmd /c start,NT AUTHORITY\SYSTEM
