@@ -4,6 +4,26 @@ Versions follow [Semantic Versioning](https://semver.org). A version with a suff
 
 ## [Unreleased]
 
+## [1.0.0-rc.2] - 2026-12-30
+
+Replace 1.0.0-rc.1 with this version and run it again: the old one can rate a successful attack too low. Still a pre-release,
+because it has not run on a real Halo server yet.
+
+### Fixed
+
+- An attack whose template preview ended with HTTP 500 was only Medium, or missed by the read-back rule. The published tool
+  expects that answer, because the renderer can crash after the code ran.
+
+### Added
+
+- PowerShell starts from the Windows PowerShell log (event 400), which Windows writes by default: finds a script that ran from a
+  SentItems folder without any auditing.
+- HALO-WEB-009: a script opens an administrator page shortly after a ticket post or vote, as the tool does to test its new key.
+- Crashes of the HTML renderer (`wkhtmltoimage.exe`) after the first suspect request.
+- Setting changes: `rallowpasswordoverride` is Medium. The export query now includes the table `control2`.
+- `instance.csv`: says when Halo's advice applies to keep a server offline that was public and unpatched after 28 December 08:00 UTC.
+- README: how to save the names of deleted files from the NTFS change journal.
+
 ## [1.0.0-rc.1] - 2026-12-30
 
 First version. A pre-release, because it has not run on a real Halo server yet.

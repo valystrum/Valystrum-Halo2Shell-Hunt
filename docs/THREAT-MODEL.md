@@ -20,20 +20,21 @@ Redaction works on patterns, and an unknown form of secret can pass.
 
 ## What was tested
 
-Last local run: 30 December 2026, version 1.0.0-rc.1.
+Last local run: 30 December 2026, version 1.0.0-rc.2. The CI row is about 1.0.0-rc.1.
 
 | | |
 |---|---|
-| Pester on Windows 11, Windows PowerShell 5.1.26100 and PowerShell 7.7.1 | 159 passed on each, 0 failed, 0 skipped |
+| Pester on Windows 11, Windows PowerShell 5.1.26100 and PowerShell 7.7.1 | 165 passed on each, 0 failed, 0 skipped |
 | PSScriptAnalyzer (with the 5.1 profiles of Server 2016 and 2019) and InjectionHunter | No errors. Three warnings about parameters that are used by name, and reviewed false positives |
 | Host mode on Windows 11, **not elevated**, without IIS and Halo | Run: it ends, reports its gaps, and finds running processes by their command line |
-| Pester on Windows Server 2025, Windows PowerShell 5.1 | 159 passed, 0 failed, 0 skipped |
+| Pester on Windows Server 2025, Windows PowerShell 5.1 | 165 passed, 0 failed, 0 skipped |
 | Host mode on a clean Windows Server 2025 with IIS, elevated | No High or Medium finding |
 | The same server with a stand-in for Halo, elevated, as SYSTEM, and started from 32-bit PowerShell | Everything that was placed was found |
 | Server state before and after a run: services, audit policy, firewall rules, users, tasks, IIS configuration, Halo files | No change in five of six runs. In the other one the services and firewall rules differed: Microsoft Edge updated itself at that moment, and the log shows its installer replacing the firewall rule. The difference in services was not traced, and did not come back in two repeats |
 | Pester on Windows Server 2022 and 2025 in the CI workflow, Windows PowerShell 5.1 and PowerShell 7 | 159 passed on each, 0 failed, 0 skipped |
-| The export queries on the empty HaloPSA starter database that Halo publishes (backup of July 2025), SQL Server 2025 Express | Three of five run: `marker_records`, `sql_custom_fields` and `control_changes`. No false alarm on the untouched database; with markers placed in every table of the query, all were found |
+| The export queries on the empty HaloPSA starter database that Halo publishes (backup of July 2025), SQL Server 2025 Express | Three of five run: `marker_records`, `sql_custom_fields` and `control_changes` (before the table `control2` was added to it). No false alarm on the untouched database; with markers placed in every table of the query, all were found |
 | The queries for `api_applications` and `agent_password_resets` | **Not tested**: that older database does not have the columns yet |
+| Windows Server 2025, live events: a harmless script started from a SentItems folder and then deleted, and a stand-in for the renderer that crashes itself | Both found, events 400 and 1000. The deleted script was still in the NTFS change journal |
 | Live SQL Server events: `xp_cmdshell` switched on, and `cmd.exe` started by SQL Server | Both found |
 | A real Halo server, a Halo database of the current version or with real use, live Sysmon events | **Not tested** |
 
