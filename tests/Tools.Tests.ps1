@@ -4,7 +4,8 @@
 
 BeforeAll {
     $script:Root = Split-Path $PSScriptRoot; $script:Tools = Join-Path $Root 'tools'; $script:Exe = (Get-Process -Id $PID).Path
-    function Invoke-Tool([string]$Name, [string[]]$More) { $o = & $Exe -NoProfile -ExecutionPolicy Bypass -File "$Tools\$Name" @More; [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join "`n") } }
+    # Continue: GitHub Actions sets Stop, and 5.1 then turns the expected stderr text of a tool into an exception
+    function Invoke-Tool([string]$Name, [string[]]$More) { $ErrorActionPreference = 'Continue'; $o = & $Exe -NoProfile -ExecutionPolicy Bypass -File "$Tools\$Name" @More; [pscustomobject]@{ Code = $LASTEXITCODE; Out = ($o -join "`n") } }
     function Get-Records { $raw = [IO.File]::ReadAllText("$Root\data\indicators.json"); @((ConvertFrom-Json $raw) | ForEach-Object { $_ }) }
     # A copy of the catalogue with a change; dates stay text on both PowerShell versions
     function New-Catalogue([string]$Name, [scriptblock]$Change) {
