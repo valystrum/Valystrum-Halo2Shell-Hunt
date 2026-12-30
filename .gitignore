@@ -1,0 +1,15 @@
+# Hunt reports contain host-specific security data: never commit them
+*.csv
+!tests/fixtures/**
+Valystrum-Halo2Shell-Hunt_*.csv
+!tests/fixtures/**
+
+# Test / editor output
+TestResults/
+testResults.xml
+*.log
+!tests/fixtures/**/*.log
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
