@@ -1,7 +1,7 @@
 # Sources
 
-Baseline: **29 December 2026**, compared with the live pages again on 30 December before the first release: no change. The incident is still moving, and Halo announced a root cause analysis. Check every source again
-right before a release (`tools/Test-IocFreshness.ps1 -Strict` fails when that was too long ago).
+Baseline: **30 December 2026**. The incident is still moving, and Halo announced a root cause analysis, which was not published
+yet on that day. Check every source again right before a release (`tools/Test-IocFreshness.ps1 -Strict` fails when that was too long ago).
 
 ## Read directly
 
@@ -13,12 +13,17 @@ right before a release (`tools/Test-IocFreshness.ps1 -Strict` fails when that wa
 | [CVE-2026-160777](https://www.cve.org/CVERecord?id=CVE-2026-160777), [CVE-2026-160778](https://www.cve.org/CVERecord?id=CVE-2026-160778) | 28 Dec 2026 | Affected ranges, weakness, scores (from the CVE JSON records, assigned by VulnCheck) |
 | [CISA KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), version 2026.12.29 | 29 Dec 2026 | Neither CVE was listed |
 | Halo guides [732](https://www.usehalo.com/guides/732) (upgrade) and [2623](https://www.usehalo.com/guides/2623) (troubleshooting) | undated | Default folder, layout of an installation, where the version is shown |
-| [Previdian](https://blog.previdian.com/halo2shell-halopsa/) | Dec 2026 | Background only |
+| [Kim Dohyeon](https://dev.to/dohyeontech/halopsas-halo2shell-an-anonymous-ticket-a-slack-import-flag-and-system-in-25-hours-26b) | 30 Dec 2026 | Read the published code without running it: the check of the administrator key, HTTP 500 after a preview that worked, the password override setting |
+| [Bitdefender](https://www.bitdefender.com/en-us/blog/businessinsights/halo2shell-managed-service-supply-chain-threat) | 28 Dec 2026 | Analysis of the published code: memory corruption in the HTML renderer. No attacks seen at its customers |
+| [NCSC-NL](https://advisories.ncsc.nl/rss/advisories), NCSC-2026-0602 | 29 Dec 2026 | Only the summary in the feed. CVE-2026-160777 is exploited, no known exploitation of CVE-2026-160778 |
+| [Previdian](https://blog.previdian.com/halo2shell-halopsa/), [Field Effect](https://fieldeffect.com/blog/halo2shell-could-compromise-windows-servers) | Dec 2026 | Background only |
 
 ## Not verified
 
-- The NVD pages and an article of The Hacker News could not be read. The separate advisories of VulnCheck were not read.
-- The public exploit was **not** opened, on purpose. What this project knows about it comes from the sources above.
+- Could not be read: the NVD pages, The Hacker News, BleepingComputer and the support article of Huntress. The separate advisories
+  of VulnCheck were not found.
+- The public exploit was **not** opened, on purpose. What this project knows about it comes from the sources above. What rests on one
+  author's reading of the code is marked research-derived in [IOCS.md](IOCS.md).
 - Other security blogs were read only through a summary and are not the source of any rule on their own.
 
 ## What is confirmed, and what is not

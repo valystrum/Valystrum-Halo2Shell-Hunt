@@ -42,7 +42,7 @@ BeforeAll {
     function Read-Logs($Files, [datetime]$From = $Since) { $script:LogIssues.Clear(); $script:LogStats.Clear(); $script:LogDuplicates = 0; @(Read-WebLogs $Files $From) }
     function Get-Rules($Records) { @(Get-WebFindings $Records 15 | ForEach-Object { "$($_.Rule) $($_.Severity)" }) }
     function New-Rec([string]$Kind, [string]$Time, [string]$Status = '201', [string]$Ua = 'python-requests/2.31.0', [bool]$UaLogged = $true) {
-        $m, $p = @{ Ticket = 'POST', '/api/Tickets'; Vote = 'POST', '/api/kbarticle/vote'; Store = 'POST', '/api/EmailStore'; Preview = 'POST', '/api/EmailTemplate/preview'; File = 'GET', '/Attachments/SentItems/1/t-0a1b2c3d.rxt' }[$Kind]
+        $m, $p = @{ Ticket = 'POST', '/api/Tickets'; Vote = 'POST', '/api/kbarticle/vote'; Store = 'POST', '/api/EmailStore'; Preview = 'POST', '/api/EmailTemplate/preview'; File = 'GET', '/Attachments/SentItems/1/t-0a1b2c3d.rxt'; Admin = 'GET', '/api/SetupTabGroup' }[$Kind]
         New-LogRecord ([datetime]::Parse("2026-12-28T${Time}Z", [Globalization.CultureInfo]::InvariantCulture, 'AdjustToUniversal')) '203.0.113.50' '' $m $p '' $Status $Ua $UaLogged 'u_ex.log' 1
     }
     function Get-TreeState([string]$Path) { @(Get-ChildItem -LiteralPath $Path -Recurse -Force | Sort-Object FullName | ForEach-Object { "$($_.FullName)|$(if (-not $_.PSIsContainer) { "$($_.LastWriteTimeUtc.Ticks)|$((Get-FileHash -LiteralPath $_.FullName).Hash)" })" }) -join "`n" }
@@ -186,7 +186,8 @@ Describe 'Web findings' {
     It 'rates the accepted sequence and the read-back High' { $r = Get-Rules @(Read-Logs (Get-Item "$Fix\logs\attack\u_ex261228.log")); $r | Should -Contain 'HALO-CORR-001 High'; $r | Should -Contain 'HALO-CORR-002 High'; $r | Should -Contain 'HALO-WEB-006 Medium' }
     It 'rates the sequence <S> when <N>' -ForEach @(
         @{ N = 'a step was refused'; S = 'Medium'; Last = '403'; Ua = 'curl/8'; Logged = $true }, @{ N = 'it came from a browser'; S = 'Medium'; Last = '200'; Ua = 'Mozilla/5.0 (x)'; Logged = $true }
-        @{ N = 'the User-Agent is not logged'; S = 'Medium'; Last = '200'; Ua = ''; Logged = $false }, @{ N = 'every step was accepted'; S = 'High'; Last = '200'; Ua = ''; Logged = $true }) {
+        @{ N = 'the User-Agent is not logged'; S = 'Medium'; Last = '200'; Ua = ''; Logged = $false }, @{ N = 'every step was accepted'; S = 'High'; Last = '200'; Ua = ''; Logged = $true }
+        @{ N = 'the renderer crashed after the code ran (500)'; S = 'High'; Last = '500'; Ua = 'curl/8'; Logged = $true }, @{ N = 'a proxy gave an error (502)'; S = 'Medium'; Last = '502'; Ua = 'curl/8'; Logged = $true }) {
         $r = @((New-Rec Ticket '08:00:00' '201' $Ua $Logged), (New-Rec Ticket '08:00:05' '201' $Ua $Logged), (New-Rec Store '08:01:00' '201' $Ua $Logged), (New-Rec Store '08:01:02' '201' $Ua $Logged), (New-Rec Preview '08:02:00' $Last $Ua $Logged))
         (Get-ExploitChain $r 15).Severity | Should -Be $S
     }
@@ -195,6 +196,14 @@ Describe 'Web findings' {
         Get-ExploitChain @((New-Rec Ticket '07:00:00'), (New-Rec Ticket '07:00:05'), (New-Rec Store '08:02:00'), (New-Rec Store '08:02:02'), (New-Rec Preview '08:03:00')) 15 | Should -BeNullOrEmpty
         Get-ExploitChain @((New-Rec Ticket '08:00:00'), (New-Rec Ticket '08:00:05'), (New-Rec Store '08:02:00'), (New-Rec Preview '08:03:00')) 15 | Should -BeNullOrEmpty
         (Get-ExploitChain @((New-Rec Vote '08:00:00' '200'), (New-Rec Store '08:02:00'), (New-Rec Store '08:02:01'), (New-Rec Preview '08:03:00' '200')) 15).Severity | Should -Be 'High'
+    }
+    It 'joins a preview that ended with 500 to the read-back of a tool file' { Get-Rules @((New-Rec Preview '08:02:00' '500'), (New-Rec File '08:02:05' '200')) | Should -Contain 'HALO-CORR-002 High' }
+    It 'reports the administrator check of the tool only after an entry post, and from a script' {
+        $w = @(Get-WebFindings @((New-Rec Ticket '08:00:00'), (New-Rec Admin '08:00:10' '200')) 15 | Where-Object Rule -EQ 'HALO-WEB-009'); "$($w.Severity) $($w.Type)" | Should -Be 'Medium PostExploitation'
+        $w = @(Get-WebFindings @((New-Rec Vote '08:00:00' '200'), (New-Rec Admin '08:00:10' '401')) 15 | Where-Object Rule -EQ 'HALO-WEB-009'); "$($w.Severity) $($w.Type)" | Should -Be 'Medium ExploitationAttempt'
+        "$(Get-Rules @(New-Rec Admin '08:00:10' '200'))" | Should -Not -Match 'WEB-009'; "$(Get-Rules @((New-Rec Ticket '07:00:00'), (New-Rec Admin '08:00:10' '200')))" | Should -Not -Match 'WEB-009'
+        New-Rec Admin '08:00:10' '200' 'Mozilla/5.0 (x)' | Should -BeNullOrEmpty -Because 'administrators open this page in a browser'
+        @(Read-Logs (New-Log 'adm\u.log' @($Header, '2026-12-28 08:00:00 GET /api/SetupTabGroup - 203.0.113.50 curl/8 200'))).Count | Should -Be 1 -Because 'the quick filter must let it through'
     }
     It 'finds the attack among 3,000 other addresses and a busy integration in reasonable time' {
         $r = New-Object System.Collections.Generic.List[object]; $t0 = [datetime]::new(2026, 12, 27, 0, 0, 0, [DateTimeKind]::Utc)
@@ -307,6 +316,15 @@ Describe 'Event logs' {
         $script:OldestTime = $Since.AddDays(9); (Read-Events 'x' 1 $e).State | Should -Be 'Incomplete'
         $script:BudgetMs = 1; try { $r = Read-Events 'x' 1 $e } finally { $script:BudgetMs = 0; $script:BudgetSteps.Clear() }; $r.State | Should -Be 'Incomplete'; $r.Count | Should -Be 0
     }
+    It 'reads the command line from a PowerShell start (400)' {
+        $t = "`tNewEngineState=Available`r`n`tHostName=ConsoleHost`r`n`tHostApplication=powershell.exe -NoProfile -File C:\x\Attachments\SENT\12\r-0a1b2c.ps1`r`n`tEngineVersion=5.1.26100.1`r`n".Replace('SENT', 'SentItems')
+        $c = Get-StartedCommand $t; $c | Should -Match '^powershell\.exe -NoProfile -File .*ps1$'; $m = Get-ProcessRuleMatch '' 'powershell.exe' $c '' '' @() @(); "$($m.Rule) $($m.Severity)" | Should -Be 'HALO-PROC-001 High'
+        Get-StartedCommand 'NewEngineState=Available' | Should -Be ''
+    }
+    It 'knows a crash of the renderer from other errors with the same number' {
+        $e = { param($p, $n) [pscustomobject]@{ ProviderName = $p; Properties = @([pscustomobject]@{ Value = $n }) } }
+        Test-RendererCrash (& $e 'Application Error' 'wkhtmltoimage.exe') | Should -BeTrue; Test-RendererCrash (& $e 'Application Error' 'notepad.exe') | Should -BeFalse; Test-RendererCrash (& $e '.NET Runtime' 'wkhtmltoimage.exe') | Should -BeFalse
+    }
     It 'reads event data as text' {
         $evt = New-Object psobject; $evt | Add-Member ScriptMethod ToXml { '<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event"><EventData><Data Name="ServiceName">$(calc)</Data></EventData></Event>' }; (Get-EvtData $evt).ServiceName | Should -Be '$(calc)'
     }
@@ -359,6 +377,7 @@ Describe 'End to end' {
         $r = $Run.attack; $rules = @($r.Rows.RuleId | Sort-Object -Unique)
         foreach ($x in 'HALO-CORR-001', 'HALO-CORR-002', 'HALO-CORR-003', 'HALO-WEB-001', 'HALO-WEB-005', 'HALO-WEB-006', 'HALO-FILE-001', 'HALO-FILE-002', 'HALO-FILE-005', 'HALO-PROC-002', 'HALO-DB-001', 'HALO-DB-002', 'HALO-DB-003', 'HALO-DB-004', 'HALO-DB-005', 'HALO-DB-006') { $rules | Should -Contain $x }
         $rules | Should -Not -Contain 'HALO-VER-001'; "$($r.Rows.Detail)" | Should -Match '2\.264\.9.*patching does not remove an attacker'; $r.Json.verdict | Should -Be 'High'
+        @($r.Rows | Where-Object { $_.Check -eq 'Password override setting changed' -and $_.Severity -eq 'Medium' }).Count | Should -Be 1; "$($r.Rows.Detail)" | Should -Match 'public and unpatched after 2026-12-28 08:00 UTC'
         "$($r.Rows.Detail)" | Should -Not -Match 'invoice\.pdf'
     }
     It 'keeps scans and attempts apart from success' {

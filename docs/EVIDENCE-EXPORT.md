@@ -90,9 +90,10 @@ WHERE n.LastPasswordReset >= '20261101';
 ## control_changes.csv
 
 ```sql
-SELECT adate, aunum, avalue FROM audit WHERE atablename = 'control' AND adate >= '20261101';
+SELECT adate, aunum, avalue FROM audit WHERE atablename IN ('control', 'control2') AND adate >= '20261101';
 ```
 
+Halo's own query names only `control`. `control2` holds `rallowpasswordoverride`, which the tool needs for its password reset.
 This project takes `avalue` for the name of the setting; the starter database has no rows to confirm that. Look at a few rows
 first: when it holds values, leave the file out.
 

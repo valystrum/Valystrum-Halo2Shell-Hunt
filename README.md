@@ -5,7 +5,7 @@ HaloCRM) after **Halo2Shell**: CVE-2026-160777 and CVE-2026-160778.
 
 It checks the Halo version, the SentItems folders, IIS, HTTPERR and proxy logs, Windows event logs, running processes and
 connections, and small CSV exports from the Halo database that a database administrator prepares. The indicators come from
-Halo, Huntress and the CVE records, 27 to 29 December 2026 ([docs/SOURCES.md](docs/SOURCES.md)).
+Halo, Huntress, the CVE records and published analyses of the tool, 27 to 30 December 2026 ([docs/SOURCES.md](docs/SOURCES.md)).
 
 It changes nothing on the server, sends nothing, tests no vulnerability, and needs no password or API key. Its only output is
 a CSV report (and JSON or JSON Lines beside it when asked) and a one-line summary.
@@ -94,11 +94,14 @@ gh attestation verify .\Valystrum-Halo2Shell-Hunt.ps1 --repo valystrum/Valystrum
 3. **SentItems and Halo folders.** Files with the names that the tool uses, its `web.config`, other scripts and programs, new
    ASP or PHP pages.
 4. **IIS, HTTPERR and proxy logs.** Reads of a SentItems folder, the tool's User-Agent, listed addresses, votes and template
-   previews by a script, and the full sequence from one client: ticket posts or a vote, stored emails, template preview.
-5. **Event logs and EDR export.** Process creation (4688, Sysmon), script blocks, Defender, services, tasks, accounts, cleared
-   logs, allowed connections, `xp_cmdshell`.
+   previews by a script, the tool's check of its new administrator key, and the full sequence from one client: ticket posts or
+   a vote, stored emails, template preview. A preview that ended with HTTP 500 counts too: the renderer can crash after the
+   code ran.
+5. **Event logs and EDR export.** Process creation (4688, Sysmon), PowerShell starts (400, which Windows logs by default),
+   script blocks, Defender, services, tasks, accounts, cleared logs, allowed connections, `xp_cmdshell`, crashes of the HTML
+   renderer.
 6. **Running processes and connections**, and Halo workers that started before the update was installed.
-7. **Changes after the first suspect request**: services, tasks, accounts, agent passwords and settings.
+7. **Changes after the first suspect request**: services, tasks, accounts, agent passwords, settings and renderer crashes.
 
 All rules, with their source, confidence and known false positives: [docs/IOCS.md](docs/IOCS.md).
 
@@ -161,6 +164,12 @@ The evidence type says what kind of evidence a row is: `Exposure`, `Scan`, `Expl
 1. **Isolate the server** from the internet and from the internal network. Leave it on, so that memory is kept.
 2. **Preserve before you change anything**: IIS and proxy logs, Windows event logs, EDR data, the SentItems folders, a
    database backup made now, and the oldest backups you have. The tool deletes its records, so an old backup can show more.
+   Windows may still know the names of deleted files. Save them soon, because old entries are overwritten. For each drive with
+   Halo data, as Administrator, written to another drive:
+   ```powershell
+   fsutil usn readjournal D: csv | Select-String '"[tpwhr]-[0-9a-f]{4,}\.(rxt|js|exe|ps1)"' | Set-Content E:\IR\deleted-D.txt
+   ```
+   It can take a few minutes. An empty file proves nothing, and not every drive keeps this journal.
 3. **Contact Halo Support**, and follow your incident response plan and your notification duties.
 4. **Rebuild** from a known good state. Upgrading a compromised server does not clean it.
 5. **From a clean computer**, replace every secret that Halo held: API applications, agent passwords, mail accounts, the
@@ -187,10 +196,12 @@ removed, but the removal works on patterns: read the report before you share it.
 - **IIS does not log request bodies or API keys.** An API key that is used later looks like normal traffic.
 - **Connections inside the server** (127.0.0.1) are left out. A tunnel program on the server can hide behind that.
 - **Behind a proxy** the log has the address of the proxy, unless `X-Forwarded-For` is logged. Add the proxy logs.
-- **Process findings need auditing** that was on at the time: 4688 with command lines, Sysmon or EDR.
+- **Most process findings need auditing** that was on at the time: 4688 with command lines, Sysmon or EDR. Without it, only the
+  start of Windows PowerShell with a script from a SentItems folder is logged.
 - **SQL Server on another computer** is not inspected. Run the script there too, or review its logs.
 - **Matching the reports folder setting** in `control_changes.csv` looks for the words report and path or folder. In
-  Halo's starter database the setting is `rreportdir`, which matches. How Halo writes it in the `audit` table was not verified.
+  Halo's starter database the setting is `rreportdir`, which matches. How Halo writes it in the `audit` table was not verified,
+  and neither was that changes of `rallowpasswordoverride` are in that table.
 - No file hashes or domains were published for this campaign, so the catalogue has none.
 
 Supported: Windows PowerShell 5.1 and PowerShell 7, 64-bit, Windows Server 2016 and later by design. Which environments the

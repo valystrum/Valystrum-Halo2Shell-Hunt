@@ -77,7 +77,7 @@
     .\Valystrum-Halo2Shell-Hunt.ps1 -OfflineOnly -LogPath C:\Collected\logs -OutDir C:\IR -Json
 
 .NOTES
-    Version:   1.0.0-rc.1
+    Version:   1.0.0-rc.2
     License:   MIT (see LICENSE)
     Sources:   docs/SOURCES.md
 #>
@@ -105,14 +105,14 @@ param(
 $ErrorActionPreference = 'Continue'
 if ($SummaryOnly) { $PSDefaultParameterValues = @{ 'Write-Host:InformationAction' = 'Ignore' }; $WarningPreference = 'SilentlyContinue' }
 $ScriptStart = Get-Date
-$ScriptVersion = '1.0.0-rc.1'   # keep equal to "Version:" above, CITATION.cff and the top entry of CHANGELOG.md (a test checks it)
+$ScriptVersion = '1.0.0-rc.2'   # keep equal to "Version:" above, CITATION.cff and the top entry of CHANGELOG.md (a test checks it)
 $ToolName = 'Valystrum Halo2Shell Hunt'
 
 # BEGIN FUNCTIONS (the tests load everything up to END FUNCTIONS)
 # ----------------------------------------------------------------- indicators
 # Generated from data/indicators.json by tools/Sync-Iocs.ps1 -Write. Do not edit by hand.
 # BEGIN GENERATED IOC Catalogue
-$CatalogueAsOf = '2026-12-29'
+$CatalogueAsOf = '2026-12-30'
 $IocCatalogue = @(
     @{ Id = 'H2S-0001'; Rule = 'HALO-WEB-003'; Type = 'ipv4'; Value = '213.218.161.200' }
     @{ Id = 'H2S-0002'; Rule = 'HALO-WEB-003'; Type = 'ipv4'; Value = '95.139.171.96' }
@@ -142,6 +142,7 @@ $IocCatalogue = @(
     @{ Id = 'H2S-0045'; Rule = 'HALO-DB-003'; Type = 'db_marker'; Value = 'RAVEN-PRIVESC' }
     @{ Id = 'H2S-0046'; Rule = 'HALO-DB-003'; Type = 'db_marker'; Value = 'OUTER_PRIVESC' }
     @{ Id = 'H2S-0047'; Rule = 'HALO-DB-003'; Type = 'db_marker'; Value = 'halopsa-lab.invalid' }
+    @{ Id = 'H2S-0053'; Rule = 'HALO-WEB-009'; Type = 'url_path'; Value = 'api/setuptabgroup' }
 )
 # END GENERATED IOC Catalogue
 function Get-IocValues([string]$Type, [string]$Rule) { @($IocCatalogue | Where-Object { $_.Type -eq $Type -and (-not $Rule -or $_.Rule -eq $Rule) } | ForEach-Object { $_.Value }) }
@@ -515,7 +516,7 @@ $PrivateIpRx = '^(10\.|127\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|
 # with a method that writes. The percent codes are the ones that can hide a letter, a slash or another percent sign.
 $WriteMethodRx = [regex]::new('(?:^|\s)(?:POST|DELETE)\s', 'IgnoreCase, CultureInvariant, Compiled')
 $ApiPathRx = [regex]::new('api[\\/]+(tickets|emailstore|emailtemplate|kbarticle|fieldinfo|control|workflow|agent)', 'IgnoreCase, CultureInvariant, Compiled')
-$LogPrefilter = [regex]::new('sentitems|%(2[5f]|5[0-9acf]|[46][1-9a-f]|7[0-9a])|' + (@($ToolUaRx, $BodyFieldRx, (Join-Regex $ListedIps.Keys) | Where-Object { $_ }) -join '|'), 'IgnoreCase, CultureInvariant, Compiled')
+$LogPrefilter = [regex]::new('sentitems|setuptabgroup|%(2[5f]|5[0-9acf]|[46][1-9a-f]|7[0-9a])|' + (@($ToolUaRx, $BodyFieldRx, (Join-Regex $ListedIps.Keys) | Where-Object { $_ }) -join '|'), 'IgnoreCase, CultureInvariant, Compiled')
 
 # Decode up to three times: an encoded path must not hide a request.
 function Expand-Url([string]$Text) {
@@ -530,6 +531,7 @@ function Get-RequestKind([string]$Method, [string]$Path, [string]$Query) {
     if ($p -notmatch '(?:^|/)api/(.+)$') { return '' }
     $r = $Matches[1]
     if ($r -eq 'instanceinfo') { return 'InstanceInfo' }
+    if ($r -eq 'setuptabgroup' -and $Method -eq 'GET') { return 'Admin' }
     if ($Method -eq 'POST') {
         switch ($r) { 'tickets' { return 'Ticket' } 'kbarticle/vote' { return 'Vote' } 'emailstore' { return 'Store' } 'emailtemplate/preview' { return 'Preview' } }
         if (($r -eq 'fieldinfo' -and $Query -match 'bulkresponse=true') -or $r -in 'control', 'workflow', 'emailtemplate', 'agent') { return 'Support' }
@@ -563,12 +565,14 @@ function New-LogRecord($Time, [string]$Ip, [string]$Forwarded, [string]$Method, 
     $client = if ($fwd) { $fwd } else { $Ip }
     $listed = $ListedIps.ContainsKey($client)
     $cl = Get-ClientKind $ua2 $UaLogged
+    # A preview that worked can end with 500: the renderer may crash after it ran the code of the attacker
+    $okRx = if ($kind -eq 'Preview') { '^(2\d\d|500)$' } else { '^2\d\d$' }
     if (-not ($tool -or $listed -or $field.Count)) {
         if ($kind -in '', 'InstanceInfo') { return }
         if ($kind -ne 'SentItems' -and $cl -eq 'Browser' -and $kind -notin 'Ticket', 'Store', 'Preview') { return }
     }
     [pscustomobject]@{ Time = $Time; Ip = $client; Proxy = $(if ($fwd) { $Ip } else { '' }); Attributed = ($client -notmatch $PrivateIpRx); Method = $Method.ToUpperInvariant(); Path = $dp; Query = $dq
-        Kind = $kind; Status = $Status; Accepted = ($Status -match '^2\d\d$'); Client = $cl; Ua = $ua2; Tool = [bool]$tool; Listed = $listed; Fields = $field; File = $File; Line = $Line }
+        Kind = $kind; Status = $Status; Accepted = ($Status -match $okRx); Client = $cl; Ua = $ua2; Tool = [bool]$tool; Listed = $listed; Fields = $field; File = $File; Line = $Line }
 }
 # One W3C or HTTPERR file, streamed. Emits records for the requests that matter; statistics and problems go to script lists.
 function Read-W3CLog($Reader, [string]$Name, [datetime]$SinceUtc, $Seen, $CharBudget) {
@@ -739,8 +743,10 @@ function Get-WebFindings($Records, [int]$Minutes) {
                 Extra = @{ Time = $a.Time; SourceFile = ($a.File -split '[\\/]')[-1]; SourceLineNumber = $a.Line; SourceIP = $ip; HttpMethod = $a.Method; HttpStatus = $a.Status; MatchedIndicators = $ind; CorrelationId = $id } } }
 
         # One pass: a filter per rule is too slow with thousands of addresses
-        $l = @{}; foreach ($k in 'tool', 'listed', 'sent', 'f8', 'prev', 'vote', 'timed', 'tick', 'store', 'okPrev') { $l[$k] = New-Object System.Collections.Generic.List[object] }
+        $l = @{}; foreach ($k in 'tool', 'listed', 'sent', 'f8', 'prev', 'vote', 'timed', 'tick', 'store', 'okPrev', 'adm') { $l[$k] = New-Object System.Collections.Generic.List[object] }
+        $entryAt = $null
         foreach ($x in $all) {
+            if ($x.Kind -in 'Ticket', 'Vote' -and $x.Time) { $entryAt = $x.Time }
             $auto = $x.Client -ne 'Browser'
             if ($x.Tool) { $l.tool.Add($x) }; if ($x.Listed) { $l.listed.Add($x) }; if ($x.Fields.Count) { $l.f8.Add($x) }; if ($x.Time) { $l.timed.Add($x) }
             switch ($x.Kind) {
@@ -749,6 +755,7 @@ function Get-WebFindings($Records, [int]$Minutes) {
                 'Vote' { if ($auto) { $l.vote.Add($x) } }
                 'Ticket' { if ($x.Time) { $l.tick.Add($x) } }
                 'Store' { if ($x.Time -and $auto) { $l.store.Add($x) } }
+                'Admin' { if ($x.Time -and $x.Client -eq 'Script' -and $entryAt -and ($x.Time - $entryAt).TotalMinutes -le $Minutes) { $l.adm.Add($x) } }
             }
         }
         $tool = $l.tool.ToArray(); $listed = $l.listed.ToArray(); $sent = $l.sent.ToArray(); $f8 = $l.f8.ToArray(); $prev = $l.prev.ToArray(); $vote = $l.vote.ToArray(); $timed = $l.timed.ToArray(); $tick = $l.tick.ToArray(); $store = $l.store.ToArray()
@@ -768,6 +775,11 @@ function Get-WebFindings($Records, [int]$Minutes) {
         if ($f8.Count) { & $new 'HALO-WEB-008' 'Exploit field name in a URL' 'Medium' 'ExploitationAttempt' 'Moderate' $f8 'Field names of the exploit, which are normally in the request body.' @($f8 | ForEach-Object { $_.Fields } | Select-Object -Unique) }
         if ($prev.Count) { & $new 'HALO-WEB-005' 'Template preview by a script' 'Medium' 'ExploitationAttempt' 'Low' $prev 'Step 3 of the exploit runs its files this way. Administrators preview templates in a browser.' @('POST /api/EmailTemplate/preview') }
         if ($vote.Count) { & $new 'HALO-WEB-007' 'Knowledge base vote by a script (CVE-2026-160778)' 'Medium' 'ExploitationAttempt' 'Low' $vote 'Second entry point. Whether the vote carried extra actions is only in the request body.' @('POST /api/kbarticle/vote') }
+        if ($l.adm.Count) {
+            $in = @(foreach ($x in $l.adm) { if ($x.Accepted) { $x } })
+            if ($in.Count) { & $new 'HALO-WEB-009' 'Administrator check by a script' 'Medium' 'PostExploitation' 'Moderate' $in 'The tool asks for this administrator page to see if its new API key works. The server allowed it, shortly after a ticket post or vote of the same client. Check the API applications that were created at that time.' @('GET /api/SetupTabGroup') }
+            else { & $new 'HALO-WEB-009' 'Administrator check by a script' 'Medium' 'ExploitationAttempt' 'Low' $l.adm.ToArray() 'The tool asks for this administrator page to see if its new API key works. The server refused it.' @('GET /api/SetupTabGroup') }
+        }
 
         $pairs = New-Object System.Collections.Generic.List[object]
         for ($k = 1; $k -lt $tick.Count; $k++) {
@@ -782,13 +794,13 @@ function Get-WebFindings($Records, [int]$Minutes) {
 
         $c = if ($timed.Count -ge 4) { Get-ExploitChain $timed $Minutes }
         if ($c) {
-            $why = if ($c.Severity -eq 'High') { 'The server accepted every step and no client was a browser.' } elseif (-not $c.Accepted) { 'The server did not accept every step.' } elseif ($c.Browser) { 'At least one step came from a browser User-Agent, which can be copied.' } else { 'The log does not record the User-Agent.' }
+            $why = if ($c.Severity -eq 'High' -and $c.Preview.Status -eq '500') { 'The server accepted the first steps, and the preview ended with HTTP 500. The tool expects that: the renderer can crash after the code ran. No client was a browser.' } elseif ($c.Severity -eq 'High') { 'The server accepted every step and no client was a browser.' } elseif (-not $c.Accepted) { 'The server did not accept every step.' } elseif ($c.Browser) { 'At least one step came from a browser User-Agent, which can be copied.' } else { 'The log does not record the User-Agent.' }
             & $new 'HALO-CORR-001' 'Halo2Shell request sequence' $c.Severity $(if ($c.Severity -eq 'High') { 'PostExploitation' } else { 'ExploitationAttempt' }) 'Moderate' @($timed | Where-Object { $_.Time -ge $c.First.Time -and $_.Time -le $c.Preview.Time.AddSeconds(5) -and $_.Kind -in 'Ticket', 'Vote', 'Store', 'Preview' }) "The three requests the tool cannot skip, in order: $($c.Entries) entry post(s), $($c.Stores) stored email(s), then a template preview. $why" @('Ticket or vote', 'EmailStore', 'EmailTemplate/preview')
         }
         $read = @($sent | Where-Object { $_.Time -and $_.Accepted -and ($_.Path -split '[\\/]')[-1] -match $ToolFileRx } | Select-Object -First 200)
         if ($read.Count) { foreach ($p in $l.okPrev) {
             $back = @($read | Where-Object { [Math]::Abs(($_.Time - $p.Time).TotalMinutes) -le $Minutes })
-            if ($back.Count) { & $new 'HALO-CORR-002' 'Template preview and read-back of a tool file' 'High' 'PostExploitation' 'High' (@($p) + $back | Sort-Object Time) 'The server accepted a template preview and returned a file with a tool name to the same client.' @('EmailTemplate/preview', ($back[0].Path -split '[\\/]')[-1]); break }
+            if ($back.Count) { & $new 'HALO-CORR-002' 'Template preview and read-back of a tool file' 'High' 'PostExploitation' 'High' (@($p) + $back | Sort-Object Time) 'The server ran a template preview and returned a file with a tool name to the same client.' @('EmailTemplate/preview', ($back[0].Path -split '[\\/]')[-1]); break }
         } }
     }
 }
@@ -831,6 +843,9 @@ function Get-ScriptBlockRating([string]$Path, [string]$Text) {
     if ($Path -match $StagedRunRx) { [pscustomobject]@{ Severity = 'High'; Type = 'PostExploitation'; Confidence = 'High'; Name = $Matches[0]; Text = 'PowerShell ran' } }
     elseif ($Text -match $StagedRunRx) { [pscustomobject]@{ Severity = 'Medium'; Type = 'SuspiciousActivity'; Confidence = 'Low'; Name = $Matches[0]; Text = 'A PowerShell command names (an investigation does that too)' } }
 }
+# The command line in event 400 of the Windows PowerShell log. Windows writes that event by default, without any auditing.
+function Get-StartedCommand([string]$Text) { [regex]::Match($Text, '(?m)^\s*HostApplication=([^\r\n]*)').Groups[1].Value }
+function Test-RendererCrash($Evt) { $Evt.ProviderName -eq 'Application Error' -and @($Evt.Properties)[0].Value -eq 'wkhtmltoimage.exe' }
 # HALO-NET-001: an outbound connection to the default port of the reverse shell.
 function Get-PortSeverity([string]$Image) { if (($Image -split '[\\/]')[-1] -match '^(w3wp|wkhtmltoimage|sqlservr|powershell|pwsh|cmd|h-[0-9a-f]{4,})(\.exe)?$') { 'High' } else { 'Medium' } }
 
@@ -1039,6 +1054,7 @@ Invoke-Step '1. Halo evidence exports' {
     foreach ($r in $ctl) {
         $hostChanges.Add([pscustomobject]@{ Time = $r.adate; What = 'Halo setting'; Detail = "setting '$(Protect-Evidence $r.avalue 80)' changed by agent $($r.aunum)" })
         if ($r.avalue -match 'report.*(path|folder|dir)|(path|folder|dir).*report') { Add-Finding 'Reports folder setting changed' 'Medium' "Setting '$(Protect-Evidence $r.avalue 80)' changed by agent $($r.aunum). It decides where attachments are written; the tool changes settings before it writes files." -EvidenceType SuspiciousActivity -Confidence Moderate -RuleId 'HALO-DB-006' -Extra (& $extra 'control_changes.csv' $r $r.adate 'reports folder') }
+        if ($r.avalue -match 'allowpasswordoverride') { Add-Finding 'Password override setting changed' 'Medium' "Setting '$(Protect-Evidence $r.avalue 80)' changed by agent $($r.aunum). The tool can only reset an administrator password when it is on." -EvidenceType SuspiciousActivity -Confidence Low -RuleId 'HALO-DB-006' -Extra (& $extra 'control_changes.csv' $r $r.adate 'rallowpasswordoverride') }
     }
     if ($ctl.Count) { Add-Finding 'Halo setting changes' 'Info' "$($ctl.Count) setting change(s) in the window. Check that a person made each one, at a time they were working." -EvidenceType Context -Confidence Low -RuleId 'HALO-DB-006' }
 }
@@ -1075,7 +1091,9 @@ Invoke-Step '2. Halo installation and version' {
     if (-not $states.Count -or $states -contains 'Unknown' -or $states -contains 'Conflict') { Set-Coverage 'Halo version' 'Incomplete' 'the version of at least one installation is not known. Supply it in instance.csv' }
     else { Set-Coverage 'Halo version' 'Successfully inspected' "$($states.Count) installation(s)" }
     $exp = @($told | ForEach-Object { "$($_.internet_exposed)$(if ($_.PSObject.Properties['upgraded_at_utc'] -and $_.upgraded_at_utc -is [datetime]) { ", upgraded $(ConvertTo-UtcText $_.upgraded_at_utc)" })" })
-    Add-Finding 'Internet exposure before the upgrade' 'Info' $(if ($exp.Count) { "Supplied by the operator: $($exp -join '; ')." } else { 'Unknown. This script does not derive it from open ports. Halo advises every self-hosted customer to run the checks, whatever the date of the upgrade.' }) -EvidenceType Context -Confidence Low
+    $cut = [datetime]::new(2026, 12, 28, 8, 0, 0, [DateTimeKind]::Utc)
+    $late = @($told | Where-Object { $_.internet_exposed -eq 'yes' -and -not ($_.PSObject.Properties['upgraded_at_utc'] -and $_.upgraded_at_utc -is [datetime] -and $_.upgraded_at_utc -le $cut) }).Count
+    Add-Finding 'Internet exposure before the upgrade' 'Info' $(if ($exp.Count) { "Supplied by the operator: $($exp -join '; ').$(if ($late) { ' Halo: keep a server that was public and unpatched after 2026-12-28 08:00 UTC offline until it is checked. Going by these facts, that applies here.' })" } else { 'Unknown. This script does not derive it from open ports. Halo advises every self-hosted customer to run the checks, whatever the date of the upgrade.' }) -EvidenceType Context -Confidence Low
 }
 
 # ================================================================= 3. SentItems folders
@@ -1219,6 +1237,11 @@ Invoke-Step '5. Event logs and EDR export' {
         if ($m) { Add-Finding 'PowerShell script of the tool' $m.Severity "$($m.Text) $($m.Name)." -EvidenceType $m.Type -Confidence $m.Confidence -RuleId 'HALO-PS-001' -Extra @{ Time = $e.TimeCreated; SourceFile = 'PowerShell 4104'; MatchedIndicators = $m.Name } } }
     Set-Coverage 'PowerShell script blocks (4104)' $s.State $s.Detail -Optional
 
+    $s = Read-Events 'Windows PowerShell' 400 { param($e)
+        $t = [string]@($e.Properties)[2].Value; if ($t -notmatch 'SentItems') { return }
+        & $addProcess 'PowerShell 400' $e.TimeCreated '' 'powershell.exe' (Get-StartedCommand $t) '' '' }
+    Set-Coverage 'PowerShell starts (400)' $s.State $s.Detail -Optional
+
     $s = Read-Events 'Microsoft-Windows-Windows Defender/Operational' 1116, 1117, 5001, 5007 { param($e)
         $d = Get-EvtData $e; $x = @{ Time = $e.TimeCreated; SourceFile = "Defender $($e.Id)" }
         if ($e.Id -in 1116, 1117) {
@@ -1234,6 +1257,13 @@ Invoke-Step '5. Event logs and EDR export' {
         $v = @($e.Properties | ForEach-Object { [string]$_.Value })
         if ($v -contains 'xp_cmdshell' -and $v[1] -eq '0' -and $v[2] -eq '1') { Add-Finding 'xp_cmdshell switched on' 'Medium' 'SQL Server reports that xp_cmdshell was changed from 0 to 1. Halo advises keeping it off.' -EvidenceType SuspiciousActivity -Confidence Moderate -RuleId 'HALO-SQL-001' -Extra @{ Time = $e.TimeCreated; SourceFile = 'Application 15457' } } }
     Set-Coverage 'SQL Server events' $s.State "$($s.Detail) (only when SQL Server runs on this computer)".Trim() -Optional
+
+    # The exploit corrupts the memory of the renderer. Bad HTML can crash it too, so only the timing gives this weight (step 7)
+    $script:crashes = New-Object System.Collections.Generic.List[datetime]
+    $s = Read-Events 'Application' 1000 { param($e)
+        if (Test-RendererCrash $e) { $script:crashes.Add($e.TimeCreated); $hostChanges.Add([pscustomobject]@{ Time = $e.TimeCreated; What = 'Renderer crash'; Detail = "wkhtmltoimage.exe crashed with code $(@($e.Properties)[6].Value)" }) } }
+    Set-Coverage 'Application crashes (1000)' $s.State $s.Detail -Optional
+    if ($script:crashes.Count) { $t = @($script:crashes | Sort-Object); Add-Finding 'Renderer crashes' 'Info' "wkhtmltoimage.exe crashed $($t.Count) time(s), $(ConvertTo-UtcText $t[0]) to $(ConvertTo-UtcText $t[-1]). The exploit can cause that, and so can bad HTML. Compare the times with template previews in the web logs." -EvidenceType Context -Confidence Low }
 }
 
 # ================================================================= 6. live state
@@ -1270,7 +1300,7 @@ Invoke-Step '7. Changes on the host and in Halo' {
     foreach ($c in @($hostChanges | Sort-Object { $_.Time.ToUniversalTime() }, What, Detail)) {
         $x = @{ Time = $c.Time; SourceFile = $c.What }
         if ($c.What -in 'Service', 'Scheduled task' -and $c.Detail -match $OddPathRx) { $odd++; $sev = if ($c.Detail -match '\\SentItems\\') { 'High' } else { 'Medium' }; Add-Finding 'Service or task from an unusual place' $sev "$($c.Detail)" -EvidenceType $(if ($sev -eq 'High') { 'PostExploitation' } else { 'SuspiciousActivity' }) -Confidence Moderate -RuleId 'HALO-HOST-001' -Extra $x }
-        elseif ($first -and $c.Time.ToUniversalTime() -ge $first.ToUniversalTime()) { if (++$after -le 100) { Add-Finding "$($c.What) changed after the first suspect request" 'Medium' "$($c.Detail). The first suspect activity was at $(ConvertTo-UtcText $first). Timing is not proof: patching and response cause changes too." -EvidenceType SuspiciousActivity -Confidence Low -RuleId 'HALO-CORR-003' -Extra $x } }
+        elseif ($first -and $c.Time.ToUniversalTime() -ge $first.ToUniversalTime()) { if (++$after -le 100) { Add-Finding "$($c.What) $(if ($c.What -ne 'Renderer crash') { 'changed ' })after the first suspect request" 'Medium' "$($c.Detail). The first suspect activity was at $(ConvertTo-UtcText $first). Timing is not proof: patching and response cause changes too." -EvidenceType SuspiciousActivity -Confidence Low -RuleId 'HALO-CORR-003' -Extra $x } }
     }
     if ($after -gt 100) { Add-Finding 'Changes after the first suspect request' 'Medium' "$($after - 100) more change(s) not listed." -EvidenceType SuspiciousActivity -Confidence Low -RuleId 'HALO-CORR-003' }
     $rest = $hostChanges.Count - $after - $odd
